@@ -1,0 +1,451 @@
+﻿<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>Pingpong 2 Játékos - Témák és Labda Színekkel</title>
+    <style>
+        body {
+            background: #0a0a0a;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+
+        canvas {
+            border: 8px solid white;
+            box-shadow: 0 0 20px #000;
+        }
+
+        .scoreboard {
+            font-size: 30px;
+            font-weight: bold;
+            text-shadow: 0 0 10px black;
+            margin-bottom: 10px;
+        }
+
+        .controls {
+            margin-bottom: 10px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            width: 900px;
+        }
+
+        .left-controls, .right-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+        }
+
+        .left-controls {
+            flex: 2;
+        }
+
+        .right-controls {
+            flex: 1;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .color-options {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .color-option {
+            width: 25px;
+            height: 25px;
+            border: 2px solid white;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+            .color-option:hover {
+                transform: scale(1.1);
+            }
+
+            .color-option.selected {
+                border-color: gold;
+                box-shadow: 0 0 8px gold;
+            }
+
+        input, select, button {
+            padding: 8px;
+            font-size: 14px;
+            border-radius: 4px;
+            border: none;
+        }
+
+        button {
+            background: #4CAF50;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+            button:hover {
+                background: #45a049;
+            }
+
+        #pauseBtn {
+            background: #f0ad4e;
+        }
+
+            #pauseBtn:hover {
+                background: #ec971f;
+            }
+
+        .winner {
+            margin-top: 10px;
+            font-size: 24px;
+            font-weight: bold;
+            color: yellow;
+            text-shadow: 0 0 5px black;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <div class="left-controls">
+            <div class="control-group">
+                <input type="text" id="player1Name" placeholder="1. játékos neve" value="Játékos 1">
+                <input type="text" id="player2Name" placeholder="2. játékos neve" value="Játékos 2">
+            </div>
+
+            <div class="control-group">
+                <select id="themeSelect">
+                    <option value="simapingpong">Simapingpong</option>
+                    <option value="ocean">Óceán</option>
+                    <option value="beach">Tengerpart</option>
+                    <option value="snow">Hó</option>
+                </select>
+                <button id="startBtn">Játék indítása</button>
+                <button id="pauseBtn">Szünet</button>
+            </div>
+        </div>
+
+        <div class="right-controls">
+            <div class="control-group">
+                <label for="ballColorLabel"><strong>Labda színe:</strong></label>
+                <div class="color-options" id="ballColorOptions">
+                    <!-- Szín opciók JavaScriptben generálva -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="scoreboard" id="scoreboard">0 : 0</div>
+    <div class="winner" id="winnerText"></div>
+    <canvas id="gameCanvas" width="900" height="500"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // --- Játékosok ---
+        let player1 = "Játékos 1";
+        let player2 = "Játékos 2";
+        let score1 = 0;
+        let score2 = 0;
+        const scoreBoard = document.getElementById("scoreboard");
+        const winnerText = document.getElementById("winnerText");
+
+        // --- Ütők ---
+        let paddleHeight = 110;
+        let paddleWidth = 12;
+        let p1Y = canvas.height / 2 - paddleHeight / 2;
+        let p2Y = canvas.height / 2 - paddleHeight / 2;
+
+        // --- Labda ---
+        let ballX = canvas.width / 2;
+        let ballY = canvas.height / 2;
+        let ballSize = 10;
+        let ballSpeedX = 0;
+        let ballSpeedY = 0;
+        let ballColor = "#FFFFFF"; // Alapértelmezett fehér
+
+        // --- Labda szín opciók ---
+        const ballColors = [
+            { name: "rózsaszín", value: "#FF69B4" },
+            { name: "kék", value: "#3399FF" },
+            { name: "zöld", value: "#4CAF50" },
+            { name: "fehér", value: "#FFFFFF" },
+            { name: "fekete", value: "#000000" },
+            { name: "sárga", value: "#FFD700" },
+            { name: "narancs", value: "#FF8C00" },
+            { name: "lila", value: "#9B30FF" }
+        ];
+
+        // --- Szín választó inicializálása ---
+        function initColorSelector() {
+            const colorOptionsDiv = document.getElementById("ballColorOptions");
+            colorOptionsDiv.innerHTML = '';
+
+            ballColors.forEach((color, index) => {
+                const colorDiv = document.createElement("div");
+                colorDiv.className = "color-option";
+                if (color.value === ballColor) {
+                    colorDiv.classList.add("selected");
+                }
+                colorDiv.style.backgroundColor = color.value;
+                colorDiv.title = color.name;
+
+                colorDiv.addEventListener("click", () => {
+                    // Eltávolítjuk a kiválasztott osztályt minden színről
+                    document.querySelectorAll(".color-option").forEach(opt => {
+                        opt.classList.remove("selected");
+                    });
+
+                    // Hozzáadjuk a kiválasztotthoz
+                    colorDiv.classList.add("selected");
+                    ballColor = color.value;
+                });
+
+                colorOptionsDiv.appendChild(colorDiv);
+            });
+        }
+
+        // --- Vezérlés ---
+        let wPressed = false;
+        let sPressed = false;
+        let upPressed = false;
+        let downPressed = false;
+
+        // --- Játék állapot ---
+        let paused = false;
+        let gameStarted = false;
+        let gameOver = false;
+        const maxScore = 10;
+
+        // --- Témák stílusokkal és fájlokkal ---
+        const themes = {
+            simapingpong: { bgFile: null, paddleColor: "white", lineColor: "white" },
+            ocean: { bgFile: "ocean.jpg", paddleColor: "#cce7ff", lineColor: "#ffffff" },
+            beach: { bgFile: "part.jpg", paddleColor: "#c49b5f", lineColor: "#ffffff" },
+            snow: { bgFile: "ho.jpg", paddleColor: "#3399ff", lineColor: "#888888" }
+        };
+        let currentTheme = "simapingpong";
+
+        // --- Billentyűk ---
+        document.addEventListener("keydown", e => {
+            if (e.key === "w") wPressed = true;
+            if (e.key === "s") sPressed = true;
+            if (e.key === "ArrowUp") upPressed = true;
+            if (e.key === "ArrowDown") downPressed = true;
+        });
+
+        document.addEventListener("keyup", e => {
+            if (e.key === "w") wPressed = false;
+            if (e.key === "s") sPressed = false;
+            if (e.key === "ArrowUp") upPressed = false;
+            if (e.key === "ArrowDown") downPressed = false;
+        });
+
+        // --- Labda reset ---
+        function resetBall() {
+            ballX = canvas.width / 2;
+            ballY = canvas.height / 2;
+            ballSpeedX = (Math.random() < 0.5 ? 6 : -6);
+            ballSpeedY = (Math.random() * 4 + 2) * (Math.random() < 0.5 ? 1 : -1);
+        }
+
+        // --- Játék ciklus ---
+        function gameLoop() {
+            if (!paused) update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update() {
+            if (gameOver) return;
+
+            if (wPressed) p1Y -= 6;
+            if (sPressed) p1Y += 6;
+            if (upPressed) p2Y -= 6;
+            if (downPressed) p2Y += 6;
+
+            p1Y = Math.max(0, Math.min(canvas.height - paddleHeight, p1Y));
+            p2Y = Math.max(0, Math.min(canvas.height - paddleHeight, p2Y));
+
+            if (gameStarted) {
+                ballX += ballSpeedX;
+                ballY += ballSpeedY;
+
+                if (ballY - ballSize <= 0 || ballY + ballSize >= canvas.height) ballSpeedY *= -1;
+
+                if (ballX - ballSize <= 20 && ballY >= p1Y && ballY <= p1Y + paddleHeight) {
+                    ballSpeedX *= -1.1;
+                    // Kis sebesség növelés a visszapattanáskor
+                    ballSpeedY += (Math.random() - 0.5) * 2;
+                }
+                if (ballX + ballSize >= canvas.width - 20 && ballY >= p2Y && ballY <= p2Y + paddleHeight) {
+                    ballSpeedX *= -1.1;
+                    // Kis sebesség növelés a visszapattanáskor
+                    ballSpeedY += (Math.random() - 0.5) * 2;
+                }
+
+                if (ballX - ballSize <= 0) {
+                    score2++;
+                    updateScore();
+                    if (score2 >= maxScore) endGame(player2);
+                    else resetBall();
+                }
+                if (ballX + ballSize >= canvas.width) {
+                    score1++;
+                    updateScore();
+                    if (score1 >= maxScore) endGame(player1);
+                    else resetBall();
+                }
+            } else {
+                ballX = canvas.width / 2;
+                ballY = canvas.height / 2;
+                score1 = 0;
+                score2 = 0;
+                updateScore();
+            }
+        }
+
+        function draw() {
+            const theme = themes[currentTheme];
+
+            // Háttér
+            if (!theme.bgFile) {
+                ctx.fillStyle = "#157f1f"; // zöld alap
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                canvas.style.backgroundImage = "";
+            } else {
+                canvas.style.backgroundImage = `url('${theme.bgFile}')`;
+                canvas.style.backgroundSize = "cover";
+                canvas.style.backgroundPosition = "center";
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+
+            // Középvonal
+            ctx.strokeStyle = theme.lineColor;
+            ctx.lineWidth = 4;
+            ctx.setLineDash([15, 15]);
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Ütők
+            ctx.fillStyle = theme.paddleColor;
+            ctx.fillRect(10, p1Y, paddleWidth, paddleHeight);
+            ctx.fillRect(canvas.width - 22, p2Y, paddleWidth, paddleHeight);
+
+            // Labda
+            ctx.beginPath();
+            ctx.arc(ballX, ballY, ballSize, 0, Math.PI * 2);
+
+            // Labda árnyékolás a jobb vizuális élményért
+            const gradient = ctx.createRadialGradient(
+                ballX - 3, ballY - 3, 1,
+                ballX, ballY, ballSize
+            );
+
+            if (ballColor === "#000000") {
+                // Fekete labdához külön kezelés
+                gradient.addColorStop(0, "#333333");
+                gradient.addColorStop(1, "#000000");
+            } else if (ballColor === "#FFFFFF") {
+                // Fehér labdához külön kezelés
+                gradient.addColorStop(0, "#FFFFFF");
+                gradient.addColorStop(1, "#CCCCCC");
+            } else {
+                // Egyéb színekhez
+                const lighterColor = lightenColor(ballColor, 30);
+                gradient.addColorStop(0, lighterColor);
+                gradient.addColorStop(1, ballColor);
+            }
+
+            ctx.fillStyle = gradient;
+            ctx.fill();
+
+            // Labda körvonala jobb láthatóságért
+            ctx.strokeStyle = ballColor === "#000000" ? "#333333" : "#000000";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
+        // Segédfüggény a szín világosításához
+        function lightenColor(color, percent) {
+            const num = parseInt(color.replace("#", ""), 16);
+            const amt = Math.round(2.55 * percent);
+            const R = (num >> 16) + amt;
+            const G = (num >> 8 & 0x00FF) + amt;
+            const B = (num & 0x0000FF) + amt;
+
+            return "#" + (
+                0x1000000 +
+                (R < 255 ? R < 1 ? 0 : R : 255) * 0x10000 +
+                (G < 255 ? G < 1 ? 0 : G : 255) * 0x100 +
+                (B < 255 ? B < 1 ? 0 : B : 255)
+            ).toString(16).slice(1);
+        }
+
+        function updateScore() {
+            scoreBoard.textContent = `${player1}: ${score1}  |  ${player2}: ${score2}`;
+        }
+
+        function endGame(winner) {
+            gameOver = true;
+            winnerText.textContent = `${winner} nyert!`;
+            ballSpeedX = 0;
+            ballSpeedY = 0;
+        }
+
+        // --- Gombok ---
+        document.getElementById("pauseBtn").addEventListener("click", () => {
+            if (!gameOver) {
+                paused = !paused;
+                document.getElementById("pauseBtn").textContent = paused ? "Folytatás" : "Szünet";
+            }
+        });
+
+        document.getElementById("startBtn").addEventListener("click", () => {
+            const p1Input = document.getElementById("player1Name").value.trim();
+            const p2Input = document.getElementById("player2Name").value.trim();
+            if (p1Input) player1 = p1Input;
+            if (p2Input) player2 = p2Input;
+
+            score1 = 0;
+            score2 = 0;
+            updateScore();
+            winnerText.textContent = "";
+
+            gameStarted = true;
+            gameOver = false;
+            resetBall();
+
+            currentTheme = document.getElementById("themeSelect").value;
+            if (currentTheme === "simapingpong") {
+                canvas.style.backgroundImage = "";
+            }
+        });
+
+        // Inicializálás
+        initColorSelector();
+        gameLoop();
+    </script>
+
+</body>
+</html>
